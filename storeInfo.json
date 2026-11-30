@@ -1,5 +1,5 @@
 {
-  "_": "2026-11-22 21:18:13",
+  "_": "2026-11-28 08:10:49",
   "stores": {
     "R001": {
       "city": "Glendale",
@@ -5024,8 +5024,8 @@
     "R294": {
       "city": "Carlsbad",
       "dieter": {
-        "md5": "2dc5f4148338167e66a2cb608982ccf6",
-        "modify": "2026-11-19 19:41:07"
+        "md5": "88aaa5e5516b72f259b9d29b7430b660",
+        "modify": "2026-11-24 08:52:06"
       },
       "events": [
         {
@@ -6111,8 +6111,8 @@
     "R384": {
       "city": "Chermside",
       "dieter": {
-        "md5": "b93951c052dcded0c8142a9e941e2d34",
-        "modify": "2026-04-28 07:30:47"
+        "md5": "125c8e84dcea7b060fb9b693694d0969",
+        "modify": "2026-11-27 00:13:32"
       },
       "flag": "🇦🇺",
       "kiosk": 5002591,
@@ -9967,12 +9967,16 @@
     },
     "R791": {
       "city": "Hyderabad",
+      "dieter": {
+        "md5": "a6cf73527e6a4903a84f77b5702c2b8f",
+        "modify": "2026-11-25 13:20:19"
+      },
       "flag": "🇮🇳",
       "kiosk": 807137,
       "name": "Kukatpally",
+      "nso": "2026-12-10 17:00",
       "slug": "kukatpally",
       "state": "Telangana",
-      "status": "future",
       "timezone": "Asia/Kolkata"
     },
     "R792": {
