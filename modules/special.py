@@ -39,7 +39,7 @@ async def base_comment(store: Store,
 		assert store.region.part_sample
 		assert store.region.apu
 		prod = Product(store.region.part_sample, store.region)
-	except:
+	except Exception:
 		if force_return:
 			return {store.rid: {}}
 		return {}

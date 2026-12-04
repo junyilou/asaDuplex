@@ -287,7 +287,6 @@ def load_db() -> None:
 		DB = json.load(r)
 
 def save_db(locales: list[Locale]) -> None:
-	global DB
 	assert DB is not None
 	if not any(locale.updated for locale in locales):
 		return

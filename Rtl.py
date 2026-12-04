@@ -70,8 +70,7 @@ async def task(store: Store, special_list: list[str], local_mode: bool,
 	if special:
 		special_list.remove(store.sid)
 	store.md5 = digest
-	with open(f"Retail/{store.rid}-{dt:%F-%H%M%S}.png", "wb") as w:
-		w.write(raw)
+	await asyncio.to_thread(Path(f"Retail/{store.rid}-{dt:%F-%H%M%S}.png").write_bytes, raw)
 	if not local_mode:
 		try:
 			logging.info(f"[{store.rid}] 准备发送消息")

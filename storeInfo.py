@@ -185,7 +185,7 @@ def StoreMatch(keyword: str, fuzzy: Any = False, regular: Any = False) -> list[S
 	if keyword == "ALL":
 		return list(STORES.values())
 	if regular:
-		pattern = re.compile(keyword, re.I)
+		pattern = re.compile(keyword, re.IGNORECASE)
 		return [i for i in STORES.values() if any(re.search(pattern, k) for k in i.keys)]
 	if fuzzy:
 		return [i for i in STORES.values() if any(keyword.lower() in k.lower() for k in i.keys)]

@@ -60,7 +60,7 @@ def generate_course(course: Course, schedules: list[Schedule] = [],
 		try:
 			date = findall(DATE_FRAGMENT_PATTERN, course.slug)[0][1]
 			assert (vals := date_candidates(date, datetime.now()))
-			timing = f" 或 ".join(i.strftime("%Y 年 %-m 月 %-d 日") for i in vals)
+			timing = " 或 ".join(i.strftime("%Y 年 %-m 月 %-d 日") for i in vals)
 		except Exception:
 			timing = "无法确定课程时间"
 		keyboard = [[["了解课程", course.url]]]
@@ -106,9 +106,9 @@ async def entry(saved: dict[str, Any], mode: str,
 			case Course() as c:
 				courses.setdefault(c, set())
 
-	for course in courses:
+	for course, matched in courses.items():
 		do_send = False
-		conditions: tuple[bool, bool, bool] = (len(courses[course]) > 0, course.courseId in saved["today"],
+		conditions: tuple[bool, bool, bool] = (bool(matched), course.courseId in saved["today"],
 			course.flag in saved["sitemap"].get(course.courseId, {}).get("names", {}))
 
 		if isinstance(course.collection, Collection):

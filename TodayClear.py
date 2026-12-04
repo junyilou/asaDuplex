@@ -24,7 +24,7 @@ IGNORE_SLUGS: tuple[str, ...] = (
 	"photo-tour-uncover-story-emerald-hill-orchard-road-store",
 	"photo-tour-capture-architecture-nature-miami-r752")
 
-async def test(func: type[Course] | type[Collection],
+async def test(func: type[Course | Collection],
 	slug: str, flags: list[str] = FLAGS,
 	session: SessionType | None = None) -> bool:
 	semaphore = asyncio.Semaphore(3)
@@ -48,7 +48,7 @@ async def test(func: type[Course] | type[Collection],
 			try:
 				for t in tasks:
 					t.cancel()
-			except:
+			except Exception:
 				pass
 			logging.info(f"[找到] {slug=}")
 			return True
@@ -104,7 +104,7 @@ class SavedEventFile(File):
 	def pre_write(self) -> None:
 		self.fp["update"] = datetime.now().strftime("%F %T")
 
-	async def entry(self, func: type[Course] | type[Collection],
+	async def entry(self, func: type[Course | Collection],
 		fp: dict, key: str, session: SessionType) -> str | None:
 		async with self.semaphore:
 			if func is Course:
@@ -140,7 +140,7 @@ class FindASessionFile(File):
 			self.fp = json.loads(self.path.read_text())
 			await super().main(session)
 
-	async def entry(self, func: type[Course] | type[Collection],
+	async def entry(self, func: type[Course | Collection],
 		key: str, session: SessionType) -> str | None:
 		async with self.semaphore:
 			if func is Course:

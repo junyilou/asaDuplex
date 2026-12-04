@@ -243,7 +243,7 @@ async def GenerateImage(urls: list[str], alpha: bool = False,
 	for i in urls:
 		try:
 			images.append(tasks[i].result())
-		except:
+		except Exception:
 			logging.error(f"下载图片 URL {i} 失败: {tasks[i].exception()!r}")
 
 	match (lenarr := len(images)):
