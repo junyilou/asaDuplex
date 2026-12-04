@@ -12,6 +12,7 @@ lazy from graphql import APOLLO_HEADERS, ENDPOINT, cleanup, generate_params
 lazy from modules.util import SessionType, browser_agent, request
 
 DEFAULTFILE = Path(__file__).with_suffix(".json")
+MISSING = sentinel("MISSING")
 type StoreMapping = Callable[[Store], Any]
 
 class StoreDict(TypedDict, total = False):
@@ -234,7 +235,7 @@ def reloadJSON(filename: str | Path = DEFAULTFILE) -> str:
 def sidify(sid: int | str, *, R: bool = False, fill: bool = True) -> str:
 	return f"{"R" if R and fill else ""}{str(sid).upper().removeprefix("R"):{"0>3" if fill else ""}}"
 
-def storeReturn(args: Any = None, *,
+def storeReturn(args: Any = MISSING, *,
 	opening: Any = False,
 	remove_closed: Any = False,
 	remove_future: Any = False,
@@ -243,11 +244,10 @@ def storeReturn(args: Any = None, *,
 	regular: Any = False,
 	split: Any = False,
 	sort: SortKey = SortKey.default,
-	filter: StoreMapping | None = None,
-	allow_empty: bool = True) -> list[Store]:
-	if not args and allow_empty:
+	filter: StoreMapping | None = None) -> list[Store]:
+	if args is MISSING:
 		args = "ALL"
-	if not isinstance(args, list):
+	if not isinstance(args, list | tuple):
 		args = re.split(r"\s*[,，]\s*", str(args)) if split else [args]
 	args = [str(a) for a in args]
 	gen = {*m for s in args for m in (StoreID(s, fuzzy = fuzzy, regular = regular),
