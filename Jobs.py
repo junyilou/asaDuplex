@@ -55,20 +55,19 @@ class APIClass:
 			kwargs |= {"headers": default_headers | extra_headers, "timeout": 10,
 				"allow_redirects": False, "ssl": False, "cookies": self.cookies}
 			kwargs["headers"]["x-b3-traceid"] = str(uuid4())
-			async with get_session(session) as ses:
-				async with ses.request(method, "/".join(self.parts), **kwargs) as response:
-					if 300 < response.status < 400:
-						raise ServerMaintenance()
-					elif mode == "cookies":
-						return response.headers, response.cookies
-					elif mode == "json":
-						j = await response.json()
-						if "res" in j:
-							return j["res"]
-						elif "error" in j:
-							raise ResponseError(j["error"])
-						response.raise_for_status()
-						raise ResponseError()
+			async with get_session(session) as ses, ses.request(method, "/".join(self.parts), **kwargs) as response:
+				if 300 < response.status < 400:
+					raise ServerMaintenance()
+				elif mode == "cookies":
+					return response.headers, response.cookies
+				elif mode == "json":
+					j = await response.json()
+					if "res" in j:
+						return j["res"]
+					elif "error" in j:
+						raise ResponseError(j["error"])
+					response.raise_for_status()
+					raise ResponseError()
 
 		def log_retry(retry_state: RetryCallState) -> None:
 			if retry_state.outcome and retry_state.outcome.failed:
