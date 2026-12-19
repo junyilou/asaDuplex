@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from enum import Enum
@@ -41,7 +42,31 @@ class SortKey(Enum):
 	index = "index"
 	latest = "latest"
 
+class MatchMode(Enum):
+	exact = "exact"
+	contains = "contains"
+	loose = "loose"
+	regex = "regex"
+
 STORES: dict[str, Store] = {}
+
+def fold(text: str) -> str:
+	return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if c.isalnum())
+
+def match_span(needle: str, haystack: str) -> int | None:
+	if not needle:
+		return None
+	i = first = -1
+	for char in needle:
+		i = haystack.find(char, i + 1)
+		if i < 0:
+			return None
+		if first < 0:
+			first = i
+	return i - first + 1
+
+def subseq_min(needle: str) -> int:
+	return 3 if needle.isascii() else 2
 
 class Store:
 	REQUIRED_KEYS = "city", "flag", "name", "state"
@@ -75,62 +100,72 @@ class Store:
 		self.timezone = ZoneInfo(dct["timezone"]) if "timezone" in dct else None
 		self.raw: dict[str, Any] = dict(dct)
 
-		self.isClosed = self.status == "Closed"
-		self.isFuture = self.status == "Future"
-		self.isInternal = self.status == "Internal"
-		self.isOpen = not any((self.isClosed, self.isFuture, self.isInternal))
+		self.is_closed = self.status == "Closed"
+		self.is_future = self.status == "Future"
+		self.is_internal = self.status == "Internal"
+		self.is_open = not any((self.is_closed, self.is_future, self.is_internal))
 		if self.nso and self.timezone:
-			self.index = datetime.strptime(self.nso, "%Y-%m-%d %H:%M").replace(tzinfo = self.timezone), self.isInternal, self.sid
+			self.index = datetime.strptime(self.nso, "%Y-%m-%d %H:%M").replace(tzinfo = self.timezone), self.is_internal, self.sid
 		else:
-			self.index = datetime.max.replace(tzinfo = UTC), self.isInternal, self.sid
+			self.index = datetime.max.replace(tzinfo = UTC), self.is_internal, self.sid
 		self.region = Regions[self.flag]
 		url = "https://www.apple.com{}/retail/{}"
 		self.url = url.format(self.region.url_retail, self.slug) if self.slug else None
-		self.sortkey = (self.flag, self.state, self.city, self.sid)
+		self.sort_key = (self.flag, self.state, self.city, self.sid)
 
 		statuses = {"Closed": "关闭", "Future": "招聘", "Internal": "内部", "": ""}
-		keys = [self.name, self.name_eng, self.state, self.city, self.flag,
+		raws = [self.name, self.name_eng, self.state, self.city, self.flag,
 			*self.name_alt, *self.keyword, self.slug or "", self.status, statuses[self.status],
 			self.region.name, self.region.name_eng, self.region.abbr, *self.region.name_alt]
-		keys.extend(i.replace(" ", "") for i in keys if " " in i)
-		self.keys = [i for i in keys if i]
+		self.keys = [value for value in raws if value]
+		self.keys.extend(value.replace(" ", "") for value in raws if value and " " in value)
+		self.keys_lower = frozenset(key.casefold() for key in self.keys)
+		self.search_keys = frozenset(folded for key in self.keys if (folded := fold(key)))
+		self.search_chars = frozenset("".join(self.search_keys))
+
+	def matches(self, needle: str, mode: MatchMode, subseq: bool = True) -> bool:
+		needle_case = needle.casefold()
+		for key in self.keys_lower:
+			if key == needle_case or (mode is not MatchMode.exact and needle_case and needle_case in key):
+				return True
+		if not subseq or mode is not MatchMode.loose:
+			return False
+		if (needle_fold := fold(needle)) and len(needle_fold) >= subseq_min(needle_fold):
+			return any(match_span(needle_fold, key) is not None for key in self.search_keys)
+		return False
 
 	@property
 	def dieter(self) -> str:
 		args = "crop=1" # https://developer.goacoustic.com/acoustic-content/docs/how-to-optimize-and-transform-your-images-automatically-with-akamai-1
 		return f"https://rtlimages.apple.com/cmc/dieter/store/16_9/{self.rid}.png?{args}"
 
+	def label(self, *, flag: bool = False, rid: bool = False, bold: bool = False) -> str:
+		text = f"Apple {self.name}"
+		if bold:
+			text = f"*{text}*"
+		if flag:
+			text = f"{self.flag} {text}"
+		return f"{text} ({self.rid})" if rid else text
+
 	def __repr__(self) -> str:
-		return f"<Store {self:full}{f" ({self.status})" if self.status else ""}>"
+		status = f" ({self.status})" if self.status else ""
+		return f"<Store {self.label(flag = True, rid = True)}{status}>"
 
 	def __str__(self) -> str:
-		return format(self)
-
-	def __format__(self, /, __format_spec: str) -> str:
-		presets = {"": "Apple %name",
-			"plain": "Apple %name (%rid)",
-			"full": "%flag Apple %name (%rid)",
-			"telegram": "%flag *Apple %name* (%rid)"}
-		temp = "$"
-		if temp in __format_spec:
-			raise ValueError(f"format spec can not contain {temp!r}")
-		spec = presets.get(__format_spec, __format_spec).replace("%%", temp)
-		for k in ("sid", "rid", "name", "flag"):
-			spec = re.sub(fr"(?<!%)%{k}", getattr(self, k), spec)
-		return spec.replace(temp, "%")
+		return self.label()
 
 	def __lt__(self, other) -> bool:
 		if not type(other) is type(self):
 			return NotImplemented
-		return self.sortkey < other.sortkey
+		return self.sort_key < other.sort_key
 
 	def __eq__(self, other) -> bool:
 		if not type(other) is type(self):
 			return NotImplemented
-		return self.sortkey == other.sortkey
+		return self.sort_key == other.sort_key
 
 	def __hash__(self) -> int:
-		return hash(self.sortkey)
+		return hash(self.sort_key)
 
 	def dumps(self) -> dict[str, Any]:
 		kept_attrs = "city", "flag", "keyword", "kiosk", "name", "name_alt", "nso", "slug", "state"
@@ -160,36 +195,43 @@ class Store:
 			headers = APOLLO_HEADERS | browser_agent | {"referer": self.url})
 		return cleanup(r["data"]["localeFields"]["storeBySlug"])
 
-def StoreID(sid: int | str, fuzzy: Any = False, regular: Any = False) -> list[Store]:
-	if sid == "ALL":
-		return list(STORES.values())
-	try:
-		assert sid
-		if sid == "XXX":
-			return [STORES["XXX"]]
-		if regular:
-			return [i for i in STORES.values() if re.search(str(sid), i.rid)]
-		elif fuzzy:
-			sid = sidify(sid, fill = False)
-			assert sid.isdigit()
-			return [i for i in STORES.values() if sid in i.sid]
-		sid = sidify(sid)
-		assert sid.isdigit()
-		return [STORES[sid]] if sid in STORES else []
-	except AssertionError:
-		return []
-
-def StoreMatch(keyword: str, fuzzy: Any = False, regular: Any = False) -> list[Store]:
-	if not keyword:
-		return []
+def StoreSearch(keyword: str, mode: MatchMode = MatchMode.exact) -> dict[str, Store]:
 	if keyword == "ALL":
-		return list(STORES.values())
-	if regular:
+		return {store.sid: store for store in STORES.values()}
+	if not keyword:
+		return {}
+	hits: dict[str, Store] = {}
+	try:
+		if keyword == "XXX":
+			hits["XXX"] = STORES["XXX"]
+		elif mode is MatchMode.regex:
+			pattern = re.compile(str(keyword))
+			hits.update((store.sid, store) for store in STORES.values()
+				if re.search(pattern, store.rid))
+		else:
+			fragment = sidify(keyword, fill = False)
+			assert fragment.isdigit()
+			if mode is MatchMode.exact:
+				sid = sidify(keyword)
+				if sid in STORES:
+					hits[sid] = STORES[sid]
+			else:
+				hits.update((store.sid, store) for store in STORES.values()
+					if fragment in store.sid)
+	except AssertionError:
+		pass
+	if mode is MatchMode.regex:
 		pattern = re.compile(keyword, re.IGNORECASE)
-		return [i for i in STORES.values() if any(re.search(pattern, k) for k in i.keys)]
-	if fuzzy:
-		return [i for i in STORES.values() if any(keyword.lower() in k.lower() for k in i.keys)]
-	return [i for i in STORES.values() if keyword.lower() in (k.lower() for k in i.keys)]
+		hits.update((store.sid, store) for store in STORES.values()
+			if any(re.search(pattern, key) for key in store.keys))
+	else:
+		needle = fold(keyword)
+		required = frozenset(needle) if mode is MatchMode.loose else frozenset()
+		for store in STORES.values():
+			subseq = not required or required <= store.search_chars
+			if store.matches(keyword, mode, subseq = subseq):
+				hits[store.sid] = store
+	return hits
 
 def getStore(sid: int | str) -> Store | None:
 	try:
@@ -210,7 +252,7 @@ def nameReplace(rstores: list[Store], bold: bool = False, number: bool = True,
 
 	for store in stores:
 		for level in levels:
-			ast = {s for s in STORES.values() if getattr(s, level) == getattr(store, level) and s.isOpen}
+			ast = {s for s in STORES.values() if getattr(s, level) == getattr(store, level) and s.is_open}
 			if ast and ast.issubset(stores):
 				stores = stores.symmetric_difference(ast)
 				if level == "flag":
@@ -225,11 +267,12 @@ def nameReplace(rstores: list[Store], bold: bool = False, number: bool = True,
 	return results
 
 def reloadJSON(filename: str | Path = DEFAULTFILE) -> str:
-	with open(filename) as r:
+	with open(filename, encoding = "utf-8") as r:
 		infoJSON: FileDict = json.load(r)
+	stores = {(inst := Store(rid = k, dct = v)).sid: inst
+		for k, v in infoJSON["stores"].items()}
 	STORES.clear()
-	STORES.update({(inst := Store(rid = k, dct = v)).sid: inst
-		for k, v in infoJSON["stores"].items()})
+	STORES.update(stores)
 	return infoJSON["_"]
 
 def sidify(sid: int | str, *, R: bool = False, fill: bool = True) -> str:
@@ -240,8 +283,7 @@ def storeReturn(args: Any = MISSING, *,
 	remove_closed: Any = False,
 	remove_future: Any = False,
 	remove_internal: Any = True,
-	fuzzy: Any = False,
-	regular: Any = False,
+	match: MatchMode = MatchMode.exact,
 	split: Any = False,
 	sort: SortKey = SortKey.default,
 	filter: StoreMapping | None = None) -> list[Store]:
@@ -250,14 +292,15 @@ def storeReturn(args: Any = MISSING, *,
 	if not isinstance(args, list | tuple):
 		args = re.split(r"\s*[,，]\s*", str(args)) if split else [args]
 	args = [str(a) for a in args]
-	gen = {*m for s in args for m in (StoreID(s, fuzzy = fuzzy, regular = regular),
-		StoreMatch(s, fuzzy = fuzzy, regular = regular))}
+	hits: dict[str, Store] = {}
+	for arg in args:
+		hits.update(StoreSearch(arg, match))
 	filters: list[StoreMapping | None] = [
-		lambda i: not opening or i.isOpen,
-		lambda i: not remove_closed or not i.isClosed,
-		lambda i: not remove_future or not i.isFuture,
-		lambda i: not remove_internal or not i.isInternal, filter]
-	answer = (i for i in gen if all(f(i) for f in filters if f))
+		lambda i: not opening or i.is_open,
+		lambda i: not remove_closed or not i.is_closed,
+		lambda i: not remove_future or not i.is_future,
+		lambda i: not remove_internal or not i.is_internal, filter]
+	answer = [store for store in hits.values() if all(f(store) for f in filters if f)]
 	match sort:
 		case SortKey.default:
 			key: StoreMapping = lambda i: i

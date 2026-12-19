@@ -601,7 +601,7 @@ class Store(TodayObject):
 
 	@property
 	def is_open(self) -> bool:
-		return self.raw_store.isOpen
+		return self.raw_store.is_open
 
 	def __repr__(self) -> str:
 		return f"<Store \"{self.name}\" ({self.sid}), \"{self.slug}\", \"{self.root_path}\">"
@@ -727,7 +727,7 @@ class Store(TodayObject):
 		_ = await self.get_schedules(ensure = False, covered_store_list = results,
 			session = session, semaphore = semaphore)
 		results = sorted(result for result in results
-			if (store := get_raw_store(result)) and store.isOpen)
+			if (store := get_raw_store(result)) and store.is_open)
 		if graph is not None:
 			graph[self.sid] = results
 		return results
