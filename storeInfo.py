@@ -105,7 +105,8 @@ class Store:
 		self.is_internal = self.status == "Internal"
 		self.is_open = not any((self.is_closed, self.is_future, self.is_internal))
 		if self.nso and self.timezone:
-			self.index = datetime.strptime(self.nso, "%Y-%m-%d %H:%M").replace(tzinfo = self.timezone), self.is_internal, self.sid
+			index = datetime.strptime(self.nso, "%Y-%m-%d %H:%M").replace(tzinfo = self.timezone)
+			self.index = index, self.is_internal, self.sid
 		else:
 			self.index = datetime.max.replace(tzinfo = UTC), self.is_internal, self.sid
 		self.region = Regions[self.flag]
